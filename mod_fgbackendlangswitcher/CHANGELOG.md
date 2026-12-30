@@ -4,6 +4,20 @@ Versions are kept in sync with the `pkg_fgbackendlangswitcher` package
 (even in a release where only the module, the companion plugin, or just
 the package infrastructure changed).
 
+## 1.4.0
+- Switching now uses Joomla's native session language
+  (`application.lang`), the same mechanism as the login form. The system
+  plugin `plg_system_fgbackendlangswitcher` is no longer needed and is
+  uninstalled automatically when updating.
+- Fixed: in permanent mode the new language did not show until logout when
+  a language had been chosen on the login form.
+- Fixed: on a fresh install the module was left unpublished without a
+  position; it is now published in the `status` position.
+- Added: menu-style rendering when the module is placed in the `menu`
+  position (left sidebar).
+- README: updated for the single-module design, added a Languages section.
+- Added `.gitattributes` (LF line endings).
+
 ## 1.3.1
 - Added GPL license notice (`@copyright` / `@license`, GPL v2 or later) to
   the docblock of every PHP file, as required by the JED checker.

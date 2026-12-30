@@ -58,6 +58,14 @@ foreach ($languages as $lang) {
         break;
     }
 }
+
+// V pozícii "menu" (ľavé bočné menu) sa dropdown z hornej lišty nehodí,
+// preto sa vykreslí ako položka menu.
+if ($style !== 'inline' && $module->position === 'menu') {
+    require __DIR__ . '/menu.php';
+
+    return;
+}
 ?>
 <?php if ($style === 'inline') : ?>
 <nav class="mod-fgbackendlangswitcher mod-fgbackendlangswitcher--inline <?php echo $suffix; ?>"

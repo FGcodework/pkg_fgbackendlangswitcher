@@ -1,5 +1,5 @@
 ﻿<p align="center">
-  <img src="assets/logo.webp" width="128" height="128" alt="FG Backend LangSwitcher banner">
+  <img src="assets/logo.webp" width="128" height="128" alt="FG Backend LangSwitcher logo">
 </p>
 
 <h1 align="center">FG Backend LangSwitcher</h1>
@@ -42,30 +42,23 @@ a few minutes.
   no code changes needed.
 - Locale-independent **alphabetical sorting** of the language list (ICU
   `Collator`, with a `strcoll()` fallback if `ext-intl` isn't available).
-- **"Default (site setting)"** option to reset back to the site's actual
-  default admin language, correctly distinguished from your own persisted
-  profile preference.
+- **"Default (administrator setting)"** option to reset back to the
+  administrator language configured in Joomla's Language Manager.
+- Works in the **`status`** position (header) and the **`menu`** position
+  (left sidebar).
 - Hidden automatically on the **login screen** (nothing to switch there).
 - On **first install**, automatically creates a published module instance
   in the admin header's status area — nothing to configure by hand.
-- Companion system plugin needed only for temporary-mode switching; it
-  self-enables on first install.
-- Errors (invalid token, plugin disabled, language not installed, profile
+- Errors (invalid token, language not installed, profile
   save failure) are logged to a dedicated log file and always leave you
   with a clean URL, never a stuck/repeatable failed action.
 
 ## How it works
 
-Two extensions, installed together as one package:
-
-- **`mod_fgbackendlangswitcher`** — the module: renders the switcher UI in
-  the admin header and, on a permanent switch, saves the choice to the
-  current user's `admin_language` profile parameter.
-- **`plg_system_fgbackendlangswitcher`** — a system plugin that applies a
-  *temporary* (session-only) language choice on `onAfterInitialise`, early
-  enough that the rest of the admin request (including the left-hand menu)
-  renders in the chosen language. Only needed for temporary-mode
-  switching; permanent switching works without it.
+A single administrator module. A temporary switch sets Joomla's own session
+language (the one the login form's language selector uses), so the whole
+admin, including the left-hand menu, renders in the chosen language. A
+permanent switch saves the choice to your profile's `admin_language`.
 
 ## Installation
 
@@ -74,9 +67,10 @@ Two extensions, installed together as one package:
    page.
 2. In Joomla, go to **System → Install → Extensions → Upload & Install**
    and upload the ZIP.
-3. That's it — a published module instance is created automatically on
-   first install, in the admin header's status position. The companion
-   plugin enables itself automatically too.
+3. That's it — on first install the module is published in the admin
+   header's status position.
+
+Updating from 1.3.x removes the old companion system plugin automatically.
 
 ## Configuration
 
@@ -88,7 +82,7 @@ LangSwitcher**, filtered to Administrator) to adjust:
 | Display style | Dropdown or inline list |
 | Show native name | Native vs. English language name |
 | Show language code | e.g. `(sk-SK)` |
-| Show 'Default' option | Offer a reset-to-site-default entry |
+| Show 'Default' option | Offer a reset-to-default administrator language entry |
 | Icon CSS class | Any Joomla icon alias or Font Awesome class |
 | Save permanently to profile | Off by default (temporary/session-only) |
 
@@ -102,6 +96,12 @@ dropdown may not look native to a non-Atum template. The **inline**
 display style uses plain Bootstrap badges instead and is a safer choice
 outside Atum.
 
+## Languages
+
+The module is translated into **English (en-GB)**, **Slovak (sk-SK)** and
+**German (de-DE)**. The switcher offers the administrator languages installed
+in your Joomla.
+
 ## Updates
 
 This extension ships with a Joomla update server
@@ -110,8 +110,7 @@ Update → Extensions** once installed.
 
 ## Changelog
 
-See [`mod_fgbackendlangswitcher/CHANGELOG.md`](mod_fgbackendlangswitcher/CHANGELOG.md)
-and [`plg_system_fgbackendlangswitcher/CHANGELOG.md`](plg_system_fgbackendlangswitcher/CHANGELOG.md).
+See [`mod_fgbackendlangswitcher/CHANGELOG.md`](mod_fgbackendlangswitcher/CHANGELOG.md).
 
 ## License
 

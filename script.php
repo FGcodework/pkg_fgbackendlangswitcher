@@ -11,6 +11,7 @@
 \defined('_JEXEC') or die;
 
 use Joomla\CMS\Factory;
+use Joomla\CMS\Installer\Installer;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
 use Joomla\Database\DatabaseInterface;
@@ -48,32 +49,111 @@ return new class () implements ServiceProviderInterface {
                     // Len pri prvej inštalácii balíka – nikdy pri update.
                     // Ak by administrátor inštanciu modulu neskôr zámerne
                     // zmazal, ďalšia aktualizácia balíka mu ju nemá vracať
-                    // späť proti jeho vôli (rovnaká zásada ako pri
-                    // auto-zapnutí system pluginu v jeho vlastnom script.php).
+                    // späť proti jeho vôli (inštancia sa nastavuje
+                    // iba raz).
                     if ($type === 'install' || $type === 'discover_install') {
                         $this->createModuleInstance();
+                    }
+
+                    // Od 1.4.0 balík system plugin neobsahuje – zvyšok zo
+                    // staršej verzie treba pri aktualizácii odinštalovať.
+                    if ($type === 'update') {
+                        $this->removeObsoletePlugin();
                     }
 
                     return true;
                 }
 
                 /**
+                 * Zverejní existujúcu prázdnu inštanciu v pozícii "status"
+                 * na všetkých stránkach administrácie.
+                 */
+                private function publishModuleInstance(DatabaseInterface $db, int $moduleId): void
+                {
+                    $update = $db->getQuery(true)
+                        ->update($db->quoteName('#__modules'))
+                        ->set($db->quoteName('position') . ' = ' . $db->quote('status'))
+                        ->set($db->quoteName('published') . ' = 1')
+                        ->set($db->quoteName('showtitle') . ' = 0')
+                        ->where($db->quoteName('id') . ' = ' . $moduleId);
+
+                    $db->setQuery($update)->execute();
+
+                    $delete = $db->getQuery(true)
+                        ->delete($db->quoteName('#__modules_menu'))
+                        ->where($db->quoteName('moduleid') . ' = ' . $moduleId);
+
+                    $db->setQuery($delete)->execute();
+
+                    $insert = $db->getQuery(true)
+                        ->insert($db->quoteName('#__modules_menu'))
+                        ->columns($db->quoteName(['moduleid', 'menuid']))
+                        ->values($moduleId . ', 0');
+
+                    $db->setQuery($insert)->execute();
+                }
+
+                /**
+                 * Odinštaluje plg_system_fgbackendlangswitcher (verzie do 1.3.x).
+                 * Ak sa odinštalovanie nepodarí, plugin aspoň vypne.
+                 */
+                private function removeObsoletePlugin(): void
+                {
+                    $db = Factory::getContainer()->get(DatabaseInterface::class);
+
+                    $query = $db->getQuery(true)
+                        ->select($db->quoteName('extension_id'))
+                        ->from($db->quoteName('#__extensions'))
+                        ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
+                        ->where($db->quoteName('folder') . ' = ' . $db->quote('system'))
+                        ->where($db->quoteName('element') . ' = ' . $db->quote('fgbackendlangswitcher'));
+
+                    $id = (int) $db->setQuery($query)->loadResult();
+
+                    if ($id <= 0) {
+                        return;
+                    }
+
+                    $installer = new Installer();
+                    $installer->setDatabase($db);
+
+                    if ($installer->uninstall('plugin', $id)) {
+                        return;
+                    }
+
+                    $disable = $db->getQuery(true)
+                        ->update($db->quoteName('#__extensions'))
+                        ->set($db->quoteName('enabled') . ' = 0')
+                        ->where($db->quoteName('extension_id') . ' = ' . $id);
+
+                    $db->setQuery($disable)->execute();
+                }
+
+                /**
                  * Vytvorí publikovanú inštanciu mod_fgbackendlangswitcher v
                  * pozícii "status" (Atum), viditeľnú na všetkých stránkach
-                 * administrácie. Nič nerobí, ak už nejaká inštancia modulu
-                 * existuje – nevytvára duplicity a neprepisuje prípadné
-                 * ručne upravené nastavenia.
+                 * administrácie. Joomla pri inštalácii modulu sama vytvorí
+                 * prázdnu nepublikovanú inštanciu bez pozície – tú zverejní.
+                 * Ručne nastavené inštancie neprepisuje.
                  */
                 private function createModuleInstance(): void
                 {
                     $db = Factory::getContainer()->get(DatabaseInterface::class);
 
-                    $countQuery = $db->getQuery(true)
-                        ->select('COUNT(*)')
+                    $query = $db->getQuery(true)
+                        ->select($db->quoteName(['id', 'position', 'published']))
                         ->from($db->quoteName('#__modules'))
                         ->where($db->quoteName('module') . ' = ' . $db->quote('mod_fgbackendlangswitcher'));
 
-                    if ((int) $db->setQuery($countQuery)->loadResult() > 0) {
+                    $rows = $db->setQuery($query)->loadObjectList();
+
+                    if (\count($rows) === 1 && (string) $rows[0]->position === '' && (int) $rows[0]->published === 0) {
+                        $this->publishModuleInstance($db, (int) $rows[0]->id);
+
+                        return;
+                    }
+
+                    if ($rows) {
                         return;
                     }
 

@@ -15,7 +15,6 @@ use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Language\LanguageHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Log\Log;
-use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Input\Input;
@@ -29,9 +28,7 @@ use Joomla\Registry\Registry;
 class FgbackendlangswitcherHelper
 {
     /**
-     * Marker value used for "reset to default language". Also duplicated
-     * (intentionally) as a private constant in
-     * plg_system_fgbackendlangswitcher – see that class for why.
+     * Marker value used in the URL for "reset to default language".
      */
     public const DEFAULT_MARKER = 'default';
 
@@ -41,14 +38,11 @@ class FgbackendlangswitcherHelper
     public const URL_VAR = 'blswitch';
 
     /**
-     * Session key used for the temporary (non-persisted) language switch.
-     * Also duplicated (intentionally, not referenced) as a private constant
-     * in plg_system_fgbackendlangswitcher, to keep that system plugin free of
-     * a hard class dependency on this module – the plugin runs on every
-     * backend request, so it must not be able to fatal-error just because
-     * this module is missing, broken, or has a changed namespace.
+     * Joomla's own user state key for the administrator language of the
+     * current session. The login form's language selector writes it, and
+     * AdministratorApplication gives it priority over the profile setting.
      */
-    public const SESSION_KEY = 'mod_fgbackendlangswitcher.language';
+    public const STATE_KEY = 'application.lang';
 
     /**
      * Returns installed administrator languages with metadata, sorted by native name.
@@ -113,7 +107,19 @@ class FgbackendlangswitcherHelper
     }
 
     /**
-     * Checks whether the user has any custom selection (temporary or persisted),
+     * Returns the default administrator language set in the Language Manager.
+     * $app->get('language') cannot be used as the primary source: in the
+     * administrator Joomla overwrites it with the currently active language.
+     *
+     * @return  string
+     */
+    public function getDefaultTag(): string
+    {
+        return (string) ComponentHelper::getParams('com_languages')->get('administrator', 'en-GB');
+    }
+
+    /**
+     * Checks whether the user has any custom selection (session or profile),
      * i.e. whether the "Default" reset option should be offered.
      *
      * @param   AdministratorApplication  $app  The application.
@@ -122,20 +128,17 @@ class FgbackendlangswitcherHelper
      */
     public function hasCustomSelection(AdministratorApplication $app): bool
     {
-        $sessionTag = (string) $app->getSession()->get(self::SESSION_KEY, '');
-        $userTag    = (string) ($app->getIdentity()?->getParam('admin_language', '') ?? '');
+        $stateTag = (string) $app->getUserState(self::STATE_KEY, '');
+        $userTag  = (string) ($app->getIdentity()?->getParam('admin_language', '') ?? '');
 
-        // Marker "Predvolený" v session bez profilového jazyka znamená, že
-        // je už aktívny predvolený jazyk webu – niet čo prebiť, takže voľbu
-        // "Predvolený" netreba znova ponúkať.
-        return ($sessionTag !== '' && $sessionTag !== self::DEFAULT_MARKER) || $userTag !== '';
+        return $userTag !== '' || ($stateTag !== '' && $stateTag !== $this->getDefaultTag());
     }
 
     /**
      * Processes a language switch request. Depending on the module's
-     * "persist" parameter the selection is stored either in the session
-     * (temporary, applied by plg_system_fgbackendlangswitcher) or in the
-     * user's admin_language profile parameter (permanent).
+     * "persist" parameter the selection is kept either for the session only
+     * (temporary, using Joomla's own 'application.lang' state) or saved to
+     * the user's admin_language profile parameter (permanent).
      *
      * @param   AdministratorApplication  $app     The application.
      * @param   Input                     $input   The request input.
@@ -166,15 +169,6 @@ class FgbackendlangswitcherHelper
         }
 
         $persist = (bool) $params->get('persist', 0);
-        $session = $app->getSession();
-
-        // Dočasný režim funguje len so zapnutým system pluginom.
-        if (!$persist && !$this->isTempSwitchPluginEnabled()) {
-            $app->enqueueMessage(Text::_('MOD_FGBACKENDLANGSWITCHER_ERROR_PLUGIN_DISABLED'), 'warning');
-            $this->redirectClean($app);
-
-            return;
-        }
 
         $newLang = '';
         $label   = Text::_('MOD_FGBACKENDLANGSWITCHER_DEFAULT_LANGUAGE');
@@ -193,17 +187,7 @@ class FgbackendlangswitcherHelper
             $meta    = (array) ($installed[$requested]->metadata ?? []);
             $label   = ($meta['nativeName'] ?? $requested) . ' (' . $requested . ')';
         } else {
-            // Čisto na zobrazenie v hlásení – nemení, čo sa reálne ukladá
-            // ($newLang zostáva '', do session ide marker ako doteraz).
-            // Rovnaké rozlíšenie ako v pluginovej logike (1.2.16): toto NIE
-            // JE $app->get('language') (site default), ale samostatné
-            // administrátorské nastavenie.
-            $resolvedTag = (string) ComponentHelper::getParams('com_languages')
-                ->get('administrator', $app->get('language'));
-
-            if ($resolvedTag !== '') {
-                $label .= ' → ' . $resolvedTag;
-            }
+            $label .= ' → ' . $this->getDefaultTag();
         }
 
         if ($persist) {
@@ -243,48 +227,25 @@ class FgbackendlangswitcherHelper
                 return;
             }
 
-            // Trvalá voľba ruší prípadné dočasné prepnutie.
-            $session->set(self::SESSION_KEY, null);
+            // Zrušiť jazyk session (z prihlasovacieho formulára alebo z
+            // dočasného prepnutia) – inak by mal prednosť pred profilom
+            // a trvalá voľba by sa prejavila až po odhlásení.
+            $app->setUserState(self::STATE_KEY, null);
 
             $app->enqueueMessage(Text::sprintf('MOD_FGBACKENDLANGSWITCHER_SWITCHED', $label), 'message');
         } else {
-            // Dočasne: len do session, profil sa nemení.
-            //
-            // "Predvolený" treba do session uložiť ako explicitný marker,
-            // nie len vymazať kľúč – keby sme kľúč len vymazali, plugin by
-            // v ďalšom requeste nenašiel žiadnu dočasnú voľbu a použil by
-            // sa admin_language z profilu (ak ho má používateľ nastavený),
-            // nie skutočný predvolený jazyk webu. Marker umožňuje pluginu
-            // tieto dva stavy rozlíšiť.
-            $session->set(
-                self::SESSION_KEY,
-                $requested === self::DEFAULT_MARKER ? self::DEFAULT_MARKER : $newLang
+            // Dočasne: len pre túto session, profil sa nemení. "Predvolený"
+            // sa ukladá ako konkrétny tag, aby prebil aj admin_language
+            // z profilu.
+            $app->setUserState(
+                self::STATE_KEY,
+                $requested === self::DEFAULT_MARKER ? $this->getDefaultTag() : $newLang
             );
 
             $app->enqueueMessage(Text::sprintf('MOD_FGBACKENDLANGSWITCHER_SWITCHED_TEMP', $label), 'message');
         }
 
         $this->redirectClean($app);
-    }
-
-    /**
-     * Whether plg_system_fgbackendlangswitcher is enabled, required for the
-     * temporary (session) switching mode. Cached per request – within a
-     * single request this can't change, and PluginHelper::isEnabled()
-     * already caches the plugin list internally, but caching here too
-     * avoids relying on that internal detail.
-     *
-     * @return  boolean
-     */
-    private function isTempSwitchPluginEnabled(): bool
-    {
-        static $enabled = null;
-
-        if ($enabled === null) {
-            $enabled = PluginHelper::isEnabled('system', 'fgbackendlangswitcher');
-        }
-
-        return $enabled;
     }
 
     /**
