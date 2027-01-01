@@ -54,6 +54,10 @@ class Dispatcher extends AbstractModuleDispatcher implements HelperFactoryAwareI
         $data['currentTag'] = $app->getLanguage()->getTag();
         $data['hasCustom']  = $helper->hasCustomSelection($app);
 
+        $data['toggleTag']  = $data['params']->get('shortcut', 0)
+            ? $helper->getToggleTarget($app, $data['languages'])
+            : '';
+
         return $data;
     }
 }

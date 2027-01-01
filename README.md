@@ -46,6 +46,8 @@ a few minutes.
   administrator language configured in Joomla's Language Manager.
 - Works in the **`status`** position (header) and the **`menu`** position
   (left sidebar).
+- Optional keyboard shortcut **Alt+Shift+L** to switch between the current
+  and the previously used language.
 - Hidden automatically on the **login screen** (nothing to switch there).
 - On **first install**, automatically creates a published module instance
   in the admin header's status area — nothing to configure by hand.

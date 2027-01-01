@@ -45,6 +45,11 @@ class FgbackendlangswitcherHelper
     public const STATE_KEY = 'application.lang';
 
     /**
+     * User state key holding the language used before the last switch.
+     */
+    public const PREVIOUS_KEY = 'mod_fgbackendlangswitcher.previous';
+
+    /**
      * Returns installed administrator languages with metadata, sorted by native name.
      *
      * @param   AdministratorApplication  $app  The application.
@@ -132,6 +137,35 @@ class FgbackendlangswitcherHelper
         $userTag  = (string) ($app->getIdentity()?->getParam('admin_language', '') ?? '');
 
         return $userTag !== '' || ($stateTag !== '' && $stateTag !== $this->getDefaultTag());
+    }
+
+    /**
+     * Returns the language the keyboard shortcut should switch to: the
+     * previously used one, otherwise the default one, otherwise the first
+     * other installed language.
+     *
+     * @param   AdministratorApplication  $app        The application.
+     * @param   array                     $languages  Result of getLanguages().
+     *
+     * @return  string  Language tag, or '' when there is nothing to switch to.
+     */
+    public function getToggleTarget(AdministratorApplication $app, array $languages): string
+    {
+        $others = [];
+
+        foreach ($languages as $lang) {
+            if (!$lang->active) {
+                $others[] = $lang->tag;
+            }
+        }
+
+        foreach ([(string) $app->getUserState(self::PREVIOUS_KEY, ''), $this->getDefaultTag()] as $tag) {
+            if (\in_array($tag, $others, true)) {
+                return $tag;
+            }
+        }
+
+        return $others[0] ?? '';
     }
 
     /**
@@ -231,6 +265,7 @@ class FgbackendlangswitcherHelper
             // dočasného prepnutia) – inak by mal prednosť pred profilom
             // a trvalá voľba by sa prejavila až po odhlásení.
             $app->setUserState(self::STATE_KEY, null);
+            $this->rememberPrevious($app, $newLang !== '' ? $newLang : $this->getDefaultTag());
 
             $app->enqueueMessage(Text::sprintf('MOD_FGBACKENDLANGSWITCHER_SWITCHED', $label), 'message');
         } else {
@@ -242,10 +277,25 @@ class FgbackendlangswitcherHelper
                 $requested === self::DEFAULT_MARKER ? $this->getDefaultTag() : $newLang
             );
 
+            $this->rememberPrevious($app, $newLang !== '' ? $newLang : $this->getDefaultTag());
+
             $app->enqueueMessage(Text::sprintf('MOD_FGBACKENDLANGSWITCHER_SWITCHED_TEMP', $label), 'message');
         }
 
         $this->redirectClean($app);
+    }
+
+    /**
+     * Stores the language that is active right now (before the switch takes
+     * effect on the next request) for the keyboard shortcut.
+     */
+    private function rememberPrevious(AdministratorApplication $app, string $newTag): void
+    {
+        $current = $app->getLanguage()->getTag();
+
+        if ($current !== $newTag) {
+            $app->setUserState(self::PREVIOUS_KEY, $current);
+        }
     }
 
     /**

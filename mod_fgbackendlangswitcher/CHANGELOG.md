@@ -4,6 +4,11 @@ Versions are kept in sync with the `pkg_fgbackendlangswitcher` package
 (even in a release where only the module, the companion plugin, or just
 the package infrastructure changed).
 
+## 1.4.1
+- Added an optional keyboard shortcut Alt+Shift+L (off by default) that
+  switches between the current and the previously used language. It asks
+  for confirmation on edit forms and is ignored while typing in a field.
+
 ## 1.4.0
 - Switching now uses Joomla's native session language
   (`application.lang`), the same mechanism as the login form. The system

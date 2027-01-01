@@ -59,6 +59,11 @@ foreach ($languages as $lang) {
     }
 }
 
+// Alt+Shift+L – prepnutie na predchádzajúci jazyk (voliteľné)
+if (!empty($toggleTag)) {
+    require __DIR__ . '/shortcut.php';
+}
+
 // V pozícii "menu" (ľavé bočné menu) sa dropdown z hornej lišty nehodí,
 // preto sa vykreslí ako položka menu.
 if ($style !== 'inline' && $module->position === 'menu') {
